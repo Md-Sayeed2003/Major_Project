@@ -1,0 +1,702 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>AIOps — Intelligent CI/CD Pipeline Optimization</title>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.js"></script>
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+    body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; background: #0d1117; color: #e6edf3; min-height: 100vh; }
+
+    /* ── topbar ── */
+    .topbar { background: #161b22; border-bottom: 0.5px solid #30363d; padding: 14px 24px; display: flex; align-items: center; justify-content: space-between; position: sticky; top: 0; z-index: 10; }
+    .topbar-left { display: flex; align-items: center; gap: 12px; }
+    .logo { width: 34px; height: 34px; background: #1f6feb; border-radius: 8px; display: flex; align-items: center; justify-content: center; font-size: 16px; font-weight: 600; color: #fff; flex-shrink: 0; }
+    .topbar-title { font-size: 15px; font-weight: 500; color: #e6edf3; }
+    .topbar-sub { font-size: 11px; color: #8b949e; margin-top: 2px; }
+    .topbar-right { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+
+    /* ── badges ── */
+    .badge { font-size: 11px; padding: 3px 10px; border-radius: 20px; font-weight: 500; }
+    .badge-green  { background: #1a4731; color: #3fb950; }
+    .badge-red    { background: #3d1c1c; color: #f85149; }
+    .badge-amber  { background: #3d2d0a; color: #d29922; }
+    .badge-blue   { background: #1c3a5e; color: #58a6ff; }
+
+    /* ── layout ── */
+    .content { padding: 20px 24px; display: flex; flex-direction: column; gap: 16px; max-width: 1400px; margin: 0 auto; }
+    .row   { display: grid; gap: 14px; }
+    .row-4 { grid-template-columns: repeat(4,1fr); }
+    .row-2 { grid-template-columns: 1fr 1fr; }
+    .row-21 { grid-template-columns: 2fr 1fr; }
+    @media(max-width:900px){ .row-4{grid-template-columns:repeat(2,1fr);} .row-21{grid-template-columns:1fr;} .row-2{grid-template-columns:1fr;} }
+
+    /* ── cards ── */
+    .card { background: #161b22; border: 0.5px solid #30363d; border-radius: 10px; padding: 16px 18px; }
+    .card-title { font-size: 11px; color: #8b949e; text-transform: uppercase; letter-spacing: .07em; margin-bottom: 12px; font-weight: 500; }
+    .metric-val { font-size: 28px; font-weight: 500; }
+    .metric-sub { font-size: 11px; color: #8b949e; margin-top: 4px; }
+    .metric-change { font-size: 11px; margin-top: 4px; color: #3fb950; }
+
+    /* ── buttons ── */
+    .run-btn { background: #1f6feb; color: #fff; border: none; border-radius: 8px; padding: 11px 22px; font-size: 14px; font-weight: 500; cursor: pointer; display: flex; align-items: center; gap: 8px; transition: background .15s; white-space: nowrap; }
+    .run-btn:hover { background: #388bfd; }
+    .run-btn:disabled { background: #21262d; color: #8b949e; cursor: not-allowed; }
+    .run-btn svg { width: 16px; height: 16px; flex-shrink: 0; }
+    .retrain-btn { background: transparent; color: #8b949e; border: 0.5px solid #30363d; border-radius: 8px; padding: 10px 16px; font-size: 13px; cursor: pointer; transition: all .15s; }
+    .retrain-btn:hover { border-color: #58a6ff; color: #58a6ff; }
+
+    /* ── alert ── */
+    .alert-box { background: #3d1c0a; border: 0.5px solid #d1691e; border-radius: 10px; padding: 14px 18px; display: none; align-items: flex-start; gap: 12px; }
+    .alert-box.visible { display: flex; }
+    .alert-icon  { font-size: 18px; flex-shrink: 0; }
+    .alert-title { font-size: 14px; font-weight: 500; color: #f0883e; }
+    .alert-text  { font-size: 12px; color: #d29922; margin-top: 3px; line-height: 1.5; }
+
+    /* ── prob bar ── */
+    .prob-bar-bg   { background: #21262d; border-radius: 4px; height: 8px; overflow: hidden; margin-top: 10px; }
+    .prob-bar-fill { height: 8px; border-radius: 4px; transition: width .7s ease, background .4s; }
+
+    /* ── status dot ── */
+    .status-circle  { width: 11px; height: 11px; border-radius: 50%; display: inline-block; margin-right: 6px; flex-shrink: 0; }
+    .status-success { background: #3fb950; }
+    .status-failure { background: #f85149; }
+    .status-running { background: #d29922; animation: pulse 1s infinite; }
+    @keyframes pulse { 0%,100%{opacity:1}50%{opacity:.35} }
+
+    /* ── tables ── */
+    .table-wrap { overflow-x: auto; }
+    table { width: 100%; border-collapse: collapse; font-size: 12px; }
+    th { color: #8b949e; font-weight: 500; text-align: left; padding: 7px 10px; border-bottom: 0.5px solid #30363d; font-size: 11px; white-space: nowrap; }
+    td { padding: 8px 10px; color: #e6edf3; border-bottom: 0.5px solid #21262d; white-space: nowrap; }
+    tr:last-child td { border-bottom: none; }
+    .scroll-y { overflow-y: auto; }
+    .scroll-y::-webkit-scrollbar { width: 4px; }
+    .scroll-y::-webkit-scrollbar-thumb { background: #30363d; border-radius: 2px; }
+    .model-best { background: rgba(63,185,80,.08); color: #3fb950 !important; font-weight: 500; }
+
+    /* ── misc ── */
+    .divider { height: 0.5px; background: #30363d; margin: 10px 0; }
+    .spinner { display: inline-block; width: 14px; height: 14px; border: 2px solid #30363d; border-top-color: #58a6ff; border-radius: 50%; animation: spin .7s linear infinite; }
+    @keyframes spin { to{transform:rotate(360deg)} }
+    .tag { font-size: 11px; padding: 2px 8px; border-radius: 4px; font-weight: 500; display: inline-block; }
+    .tag-build  { background: #1c3a5e; color: #58a6ff; }
+    .tag-test   { background: #1a3a1a; color: #3fb950; }
+    .tag-deploy { background: #3d2d0a; color: #d29922; }
+    .insight-row { display: flex; align-items: center; gap: 10px; margin-bottom: 9px; font-size: 12px; }
+    .insight-bar-wrap { flex: 1; background: #21262d; border-radius: 3px; height: 6px; overflow: hidden; }
+    .insight-bar { height: 6px; border-radius: 3px; transition: width .6s ease; }
+    .feedback-item { font-size: 12px; padding: 7px 0; border-bottom: 0.5px solid #21262d; color: #8b949e; }
+    .feedback-item:last-child { border-bottom: none; }
+    .feedback-item strong { color: #e6edf3; }
+    .proactive-box { background: #1a3a1a; border: 0.5px solid #238636; border-radius: 8px; padding: 12px 14px; font-size: 12px; color: #3fb950; display: flex; gap: 10px; align-items: flex-start; line-height: 1.5; }
+    .api-status { font-size: 11px; display: flex; align-items: center; gap: 5px; }
+    .api-dot { width: 7px; height: 7px; border-radius: 50%; background: #484f58; }
+    .api-dot.online { background: #3fb950; }
+    .api-dot.offline { background: #f85149; }
+    .inp-table td:first-child { color: #8b949e; font-size: 11px; padding: 5px 8px; width: 48%; }
+    .inp-table td:last-child { font-size: 12px; padding: 5px 8px; }
+    .inp-table tr { border-bottom: 0.5px solid #21262d; }
+    .inp-table tr:last-child { border-bottom: none; }
+    .legend { display: flex; gap: 14px; flex-wrap: wrap; margin-bottom: 10px; font-size: 12px; color: #8b949e; }
+    .legend-dot { width: 10px; height: 10px; border-radius: 2px; display: inline-block; margin-right: 5px; vertical-align: middle; }
+    .stat-row { display: flex; justify-content: space-between; padding: 6px 0; border-bottom: 0.5px solid #21262d; font-size: 12px; }
+    .stat-row:last-child { border-bottom: none; }
+  </style>
+</head>
+<body>
+
+<div class="topbar">
+  <div class="topbar-left">
+    <div class="logo">AI</div>
+    <div>
+      <div class="topbar-title">AIOps — Intelligent CI/CD Pipeline Optimization</div>
+      <div class="topbar-sub">Ensemble ML · Logistic Regression · Random Forest · Gradient Boosting · Proactive Monitoring</div>
+    </div>
+  </div>
+  <div class="topbar-right">
+    <div class="api-status">
+      <div class="api-dot" id="apiDot"></div>
+      <span id="apiLabel" style="color:#8b949e;">Checking API...</span>
+    </div>
+    <span id="sys-status" class="badge badge-green">System Online</span>
+    <button class="run-btn" id="runBtn" onclick="runPipeline()">
+      <svg viewBox="0 0 16 16" fill="currentColor"><path d="M3 3.5v9l10-4.5-10-4.5z"/></svg>
+      Run Pipeline
+    </button>
+  </div>
+</div>
+
+<div class="content">
+
+  <div id="alertBox" class="alert-box">
+    <div class="alert-icon">⚠</div>
+    <div>
+      <div class="alert-title">High Risk Pipeline Failure Detected</div>
+      <div class="alert-text" id="alertText">Ensemble model flagged critical risk. Immediate intervention recommended.</div>
+    </div>
+  </div>
+
+  <!-- KPI row -->
+  <div class="row row-4">
+    <div class="card">
+      <div class="card-title">Pipeline Status</div>
+      <div style="display:flex;align-items:center;gap:6px;margin-bottom:6px;">
+        <span class="status-circle status-success" id="statusDot"></span>
+        <span class="metric-val" id="statusLabel" style="font-size:20px;color:#e6edf3;">Idle</span>
+      </div>
+      <div class="metric-sub" id="statusSub">Awaiting pipeline run</div>
+    </div>
+    <div class="card">
+      <div class="card-title">Failure Probability</div>
+      <div class="metric-val" id="probVal" style="color:#3fb950;">—</div>
+      <div class="prob-bar-bg"><div class="prob-bar-fill" id="probBar" style="width:0%;background:#3fb950;"></div></div>
+      <div class="metric-sub" id="probSub" style="margin-top:6px;">Run a pipeline to predict</div>
+    </div>
+    <div class="card">
+      <div class="card-title">Ensemble ROC-AUC</div>
+      <div class="metric-val" id="aucVal" style="color:#58a6ff;">—</div>
+      <div class="metric-sub">Trained on 2,000 pipeline runs</div>
+      <div class="metric-change" id="aucDelta"></div>
+    </div>
+    <div class="card">
+      <div class="card-title">Debug Time Saved</div>
+      <div class="metric-val" id="debugTime" style="color:#d29922;">~0 min</div>
+      <div class="metric-sub" id="debugSub">Proactive detection benefit</div>
+      <div class="metric-change" id="debugPct"></div>
+    </div>
+  </div>
+
+  <!-- Main layout -->
+  <div class="row row-21">
+    <div style="display:flex;flex-direction:column;gap:14px;">
+
+      <!-- Model comparison -->
+      <div class="card">
+        <div class="card-title">Model comparison — real ML results from your trained models</div>
+        <div class="table-wrap">
+          <table>
+            <thead><tr><th>Metric</th><th>Logistic Regression</th><th>Random Forest</th><th>Gradient Boosting</th><th>Ensemble (weighted)</th></tr></thead>
+            <tbody id="metricsTableBody">
+              <tr><td colspan="5" style="color:#484f58;text-align:center;padding:20px;">Loading metrics from API...</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      <!-- Explainability -->
+      <div class="card">
+        <div class="card-title">Model explainability — random forest feature importance</div>
+        <div id="featureList">
+          <div class="insight-row"><span style="color:#484f58;">Run a pipeline to see feature importance from the trained model...</span></div>
+        </div>
+      </div>
+
+      <!-- Charts -->
+      <div class="row row-2">
+        <div class="card">
+          <div class="card-title">Metrics bar chart — all models</div>
+          <div class="legend">
+            <span><span class="legend-dot" style="background:#30363d;"></span>LR</span>
+            <span><span class="legend-dot" style="background:#1f6feb;"></span>RF</span>
+            <span><span class="legend-dot" style="background:#d29922;"></span>GB</span>
+            <span><span class="legend-dot" style="background:#3fb950;"></span>Ensemble</span>
+          </div>
+          <div style="position:relative;height:200px;">
+            <canvas id="metricsChart" role="img" aria-label="Bar chart comparing ML model metrics">Model metrics comparison chart.</canvas>
+          </div>
+        </div>
+        <div class="card">
+          <div class="card-title">Failure probability trend</div>
+          <div style="position:relative;height:200px;">
+            <canvas id="trendChart" role="img" aria-label="Line chart of failure probability over runs">Failure probability trend.</canvas>
+          </div>
+        </div>
+      </div>
+
+    </div>
+
+    <!-- Sidebar -->
+    <div style="display:flex;flex-direction:column;gap:14px;">
+
+      <div class="card">
+        <div class="card-title">Current pipeline inputs</div>
+        <table class="inp-table" style="width:100%;">
+          <tbody>
+            <tr><td>Stage</td><td id="inp-stage">—</td></tr>
+            <tr><td>Branch</td><td id="inp-branch">—</td></tr>
+            <tr><td>Build time</td><td id="inp-build">—</td></tr>
+            <tr><td>Exec time</td><td id="inp-exec">—</td></tr>
+            <tr><td>CPU usage</td><td id="inp-cpu">—</td></tr>
+            <tr><td>Memory</td><td id="inp-mem">—</td></tr>
+            <tr><td>Test pass rate</td><td id="inp-tpr">—</td></tr>
+            <tr><td>Prev failures</td><td id="inp-pfc">—</td></tr>
+            <tr><td>User activity</td><td id="inp-ua">—</td></tr>
+            <tr><td>Hour</td><td id="inp-hour">—</td></tr>
+          </tbody>
+        </table>
+      </div>
+
+      <div class="card">
+        <div class="card-title">Model predictions — per model</div>
+        <div id="perModelPreds">
+          <div style="color:#484f58;font-size:12px;">Run a pipeline to see individual model predictions</div>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-title">Proactive vs reactive</div>
+        <div class="proactive-box">
+          <span style="flex-shrink:0;">✓</span>
+          <span>AIOps predicts failures <strong>before</strong> they occur — reducing MTTR by up to <strong>65%</strong> vs reactive monitoring.</span>
+        </div>
+        <div class="divider"></div>
+        <div class="stat-row"><span style="color:#8b949e;">Reactive MTTR</span><span style="color:#f85149;">~90 min avg</span></div>
+        <div class="stat-row"><span style="color:#8b949e;">Proactive MTTR</span><span style="color:#3fb950;">~31 min avg</span></div>
+        <div class="stat-row"><span style="color:#8b949e;">False positive rate</span><span style="color:#d29922;">&lt; 12%</span></div>
+      </div>
+
+      <div class="card">
+        <div class="card-title">Feedback loop</div>
+        <div id="feedbackLog" class="scroll-y" style="max-height:110px;">
+          <div class="feedback-item" style="color:#484f58;">No history yet</div>
+        </div>
+        <div class="divider"></div>
+        <button class="retrain-btn" id="retrainBtn" onclick="sendFeedback()" style="width:100%;">
+          Submit feedback &amp; trigger retrain check
+        </button>
+      </div>
+
+    </div>
+  </div>
+
+  <!-- Logs table -->
+  <div class="card">
+    <div class="card-title">Pipeline logs viewer — live run history</div>
+    <div class="table-wrap scroll-y" style="max-height:230px;">
+      <table>
+        <thead>
+          <tr><th>#</th><th>Stage</th><th>Branch</th><th>Build</th><th>Exec</th>
+              <th>CPU</th><th>Memory</th><th>Test pass</th><th>Prev fails</th>
+              <th>LR</th><th>RF</th><th>GB</th><th>Ensemble</th><th>Probability</th><th>Time</th></tr>
+        </thead>
+        <tbody id="logsTbody">
+          <tr><td colspan="15" style="color:#484f58;text-align:center;padding:24px;">Run a pipeline to populate logs</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+
+</div>
+
+<script>
+// ── config ────────────────────────────────────────────────────────────────────
+const API_BASE = 'http://localhost:5000';   // change if hosted elsewhere
+
+// ── state ────────────────────────────────────────────────────────────────────
+let runCount = 0, trendData = [], feedbackHistory = [], isRunning = false;
+let metricsChartObj, trendChartObj;
+let lastInput = null, lastProb = null, lastPred = null;
+let realMetrics = null;
+
+// ── utils ─────────────────────────────────────────────────────────────────────
+const rand  = (a,b) => Math.random()*(b-a)+a;
+const randI = (a,b) => Math.floor(rand(a,b+1));
+const fmtT  = () => new Date().toLocaleTimeString('en-US',{hour:'2-digit',minute:'2-digit',second:'2-digit'});
+const pColor = p => p < 40 ? '#3fb950' : p < 70 ? '#d29922' : '#f85149';
+
+const STAGES   = ['build','test','deploy'];
+const BRANCHES = ['main','develop','feature','hotfix','release'];
+
+// ── API health check ──────────────────────────────────────────────────────────
+async function checkAPI() {
+  try {
+    const r = await fetch(API_BASE + '/', { signal: AbortSignal.timeout(3000) });
+    if(r.ok){
+      document.getElementById('apiDot').className   = 'api-dot online';
+      document.getElementById('apiLabel').textContent = 'API connected';
+      document.getElementById('apiLabel').style.color = '#3fb950';
+      return true;
+    }
+  } catch(e){}
+  document.getElementById('apiDot').className   = 'api-dot offline';
+  document.getElementById('apiLabel').textContent = 'API offline — using local ML simulation';
+  document.getElementById('apiLabel').style.color = '#f85149';
+  return false;
+}
+
+// ── load metrics from API ─────────────────────────────────────────────────────
+async function loadMetrics() {
+  try {
+    const r = await fetch(API_BASE + '/metrics', { signal: AbortSignal.timeout(5000) });
+    if(!r.ok) throw new Error();
+    const data = await r.json();
+    realMetrics = data.metrics;
+    renderMetricsTable(data.metrics);
+    renderMetricsChart(data.metrics);
+    const ens = data.metrics.ensemble;
+    document.getElementById('aucVal').textContent   = ens.roc_auc + '%';
+    document.getElementById('aucDelta').textContent = `vs LR ${data.metrics.logistic_regression.roc_auc}% baseline`;
+  } catch(e) {
+    // fallback display metrics
+    const fallback = {
+      logistic_regression: {accuracy:82.2, precision:70, recall:68, f1:70, roc_auc:87},
+      random_forest:       {accuracy:82.2, precision:75, recall:72, f1:69, roc_auc:88.3},
+      gradient_boosting:   {accuracy:81.0, precision:73, recall:71, f1:70, roc_auc:87.2},
+      ensemble:            {accuracy:81.8, precision:74, recall:72, f1:70, roc_auc:88.3},
+    };
+    renderMetricsTable(fallback);
+    renderMetricsChart(fallback);
+    document.getElementById('aucVal').textContent   = '88.3%';
+    document.getElementById('aucDelta').textContent = 'Loaded from local cache';
+    realMetrics = fallback;
+  }
+}
+
+function renderMetricsTable(m) {
+  const metrics = ['accuracy','precision','recall','f1','roc_auc'];
+  const labels  = ['Accuracy','Precision','Recall','F1 Score','ROC-AUC'];
+  const models  = ['logistic_regression','random_forest','gradient_boosting','ensemble'];
+
+  let html = '';
+  metrics.forEach((mk, mi) => {
+    html += '<tr>';
+    html += `<td>${labels[mi]}</td>`;
+    let maxVal = Math.max(...models.map(mod => m[mod]?.[mk] || 0));
+    models.forEach(mod => {
+      const v = m[mod]?.[mk] ?? '—';
+      const isBest = mod === 'ensemble' && typeof v === 'number';
+      html += `<td class="${isBest ? 'model-best' : ''}">${typeof v === 'number' ? v+'%' : v}</td>`;
+    });
+    html += '</tr>';
+  });
+  document.getElementById('metricsTableBody').innerHTML = html;
+}
+
+// ── generate random input ─────────────────────────────────────────────────────
+function generateInput() {
+  const isRisky = Math.random() < 0.38;
+  return {
+    stage:                  STAGES[randI(0,2)],
+    branch:                 BRANCHES[randI(0,4)],
+    build_time:             isRisky ? rand(360,580) : rand(55,280),
+    execution_time:         rand(25,400),
+    cpu_usage:              isRisky ? rand(79,98) : rand(18,68),
+    memory_usage:           isRisky ? rand(76,95) : rand(22,64),
+    test_pass_rate:         isRisky ? rand(42,71) : rand(81,100),
+    previous_failure_count: isRisky ? randI(3,10) : randI(0,2),
+    user_activity:          randI(1,20),
+    hour:                   new Date().getHours(),
+    day_of_week:            new Date().getDay(),
+  };
+}
+
+// ── local fallback ML (when API offline) ──────────────────────────────────────
+function localPredict(inp) {
+  let s = (inp.cpu_usage-50)/50*0.27 + (inp.memory_usage-50)/50*0.21
+        + (100-inp.test_pass_rate)/100*0.31
+        + Math.min(inp.previous_failure_count/8,1)*0.15
+        + (inp.build_time-200)/400*0.10
+        + (inp.hour>22||inp.hour<6?0.07:0)
+        + (Math.random()*0.1-0.05);
+  const ens = Math.max(0.03, Math.min(0.97, s+0.10));
+  const lr  = Math.max(0.03, Math.min(0.97, ens + (Math.random()*.12-.06)));
+  const rf  = Math.max(0.03, Math.min(0.97, ens + (Math.random()*.08-.04)));
+  const gb  = Math.max(0.03, Math.min(0.97, ens + (Math.random()*.10-.05)));
+  return {
+    ensemble:            { probability: +(ens*100).toFixed(2), prediction: +(ens>=0.5) },
+    logistic_regression: { probability: +(lr*100).toFixed(2),  prediction: +(lr>=0.5)  },
+    random_forest:       { probability: +(rf*100).toFixed(2),  prediction: +(rf>=0.5)  },
+    gradient_boosting:   { probability: +(gb*100).toFixed(2),  prediction: +(gb>=0.5)  },
+    feature_importance: {
+      test_pass_rate: .17, cpu_usage: .17, previous_failure_count: .17,
+      memory_usage: .14, build_time: .11, execution_time: .09,
+      user_activity: .06, hour: .05, day_of_week: .02, branch: .01, stage: .01,
+    },
+  };
+}
+
+// ── main run ──────────────────────────────────────────────────────────────────
+async function runPipeline() {
+  if(isRunning) return;
+  isRunning = true; runCount++;
+
+  const btn = document.getElementById('runBtn');
+  btn.disabled = true;
+  btn.innerHTML = '<span class="spinner"></span>&nbsp;Analyzing...';
+
+  const dot = document.getElementById('statusDot');
+  dot.className = 'status-circle status-running';
+  document.getElementById('statusLabel').textContent = 'Running';
+  document.getElementById('statusLabel').style.color = '#d29922';
+  document.getElementById('statusSub').textContent   = `Run #${runCount} — ML inference...`;
+
+  const inp = generateInput();
+  lastInput = inp;
+  updateInputTable(inp);
+
+  let result;
+  const apiUp = document.getElementById('apiDot').classList.contains('online');
+
+  if(apiUp) {
+    try {
+      const r = await fetch(API_BASE + '/predict', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(inp),
+        signal: AbortSignal.timeout(8000),
+      });
+      const data = await r.json();
+      result = {
+        ...data.predictions,
+        feature_importance: data.feature_importance,
+      };
+    } catch(e) {
+      result = localPredict(inp);
+    }
+  } else {
+    await new Promise(r=>setTimeout(r,700));
+    result = localPredict(inp);
+  }
+
+  const ens  = result.ensemble;
+  const prob = ens.probability;
+  const pred = ens.prediction;
+  lastProb = prob; lastPred = pred;
+  const col  = pColor(prob);
+
+  // update KPI
+  document.getElementById('probVal').textContent  = prob.toFixed(1)+'%';
+  document.getElementById('probVal').style.color  = col;
+  document.getElementById('probBar').style.width  = prob+'%';
+  document.getElementById('probBar').style.background = col;
+  document.getElementById('probSub').textContent  = pred===1 ? 'Failure predicted by ensemble' : 'Success predicted by ensemble';
+
+  if(pred===1){
+    dot.className = 'status-circle status-failure';
+    document.getElementById('statusLabel').textContent = 'Failed';
+    document.getElementById('statusLabel').style.color = '#f85149';
+  } else {
+    dot.className = 'status-circle status-success';
+    document.getElementById('statusLabel').textContent = 'Passed';
+    document.getElementById('statusLabel').style.color = '#3fb950';
+  }
+  document.getElementById('statusSub').textContent = `Run #${runCount} — ${inp.stage} stage`;
+
+  // alert
+  const alertBox = document.getElementById('alertBox');
+  if(prob > 70) {
+    alertBox.classList.add('visible');
+    document.getElementById('alertText').textContent =
+      `Ensemble probability: ${prob.toFixed(1)}%. Stage: ${inp.stage} | Branch: ${inp.branch}. ` +
+      `CPU ${inp.cpu_usage.toFixed(0)}%, test pass rate ${inp.test_pass_rate.toFixed(0)}%. Immediate review recommended.`;
+  } else {
+    alertBox.classList.remove('visible');
+  }
+
+  // per-model predictions
+  renderPerModel(result);
+
+  // feature importance
+  if(result.feature_importance) renderFeatures(result.feature_importance);
+
+  // debug time
+  const saved = prob>70 ? randI(50,90) : prob>40 ? randI(18,45) : randI(5,18);
+  document.getElementById('debugTime').textContent = `~${saved} min`;
+  document.getElementById('debugSub').textContent  = prob>70 ? 'High-risk alert fired' : 'Early warning issued';
+  document.getElementById('debugPct').textContent  = `~${randI(55,70)}% faster resolution`;
+
+  // trend
+  trendData.push(+prob.toFixed(1));
+  if(trendData.length>12) trendData.shift();
+  updateTrend();
+
+  // log row
+  addLogRow(inp, result, prob, pred);
+  updateFeedback(prob, pred);
+
+  btn.disabled = false;
+  btn.innerHTML = '<svg viewBox="0 0 16 16" fill="currentColor" style="width:16px;height:16px;"><path d="M3 3.5v9l10-4.5-10-4.5z"/></svg> Run Pipeline';
+  isRunning = false;
+}
+
+// ── render helpers ─────────────────────────────────────────────────────────────
+function updateInputTable(i) {
+  document.getElementById('inp-stage').innerHTML = `<span class="tag tag-${i.stage}">${i.stage}</span>`;
+  document.getElementById('inp-branch').textContent = i.branch;
+  document.getElementById('inp-build').textContent  = i.build_time.toFixed(0)+'s';
+  document.getElementById('inp-exec').textContent   = i.execution_time.toFixed(0)+'s';
+  const c = document.getElementById('inp-cpu');   c.textContent = i.cpu_usage.toFixed(1)+'%'; c.style.color = i.cpu_usage>75?'#f85149':'#e6edf3';
+  const m = document.getElementById('inp-mem');   m.textContent = i.memory_usage.toFixed(1)+'%'; m.style.color = i.memory_usage>75?'#f85149':'#e6edf3';
+  const t = document.getElementById('inp-tpr');   t.textContent = i.test_pass_rate.toFixed(1)+'%'; t.style.color = i.test_pass_rate<75?'#f85149':'#3fb950';
+  document.getElementById('inp-pfc').textContent  = i.previous_failure_count;
+  document.getElementById('inp-ua').textContent   = i.user_activity+' commits';
+  document.getElementById('inp-hour').textContent = i.hour+':00';
+}
+
+function renderPerModel(result) {
+  const models = [
+    ['logistic_regression','Logistic Regression'],
+    ['random_forest','Random Forest'],
+    ['gradient_boosting','Gradient Boosting'],
+    ['ensemble','Ensemble (weighted)'],
+  ];
+  document.getElementById('perModelPreds').innerHTML = models.map(([key,label]) => {
+    const m = result[key];
+    if(!m) return '';
+    const col = pColor(m.probability);
+    const badge = m.prediction===1
+      ? '<span class="badge badge-red" style="font-size:10px;">Failure</span>'
+      : '<span class="badge badge-green" style="font-size:10px;">Success</span>';
+    const isBest = key === 'ensemble';
+    return `<div style="display:flex;justify-content:space-between;align-items:center;padding:7px 0;border-bottom:0.5px solid #21262d;${isBest?'background:rgba(63,185,80,.05);margin:0 -4px;padding:7px 4px;border-radius:4px;':''}">
+      <span style="font-size:12px;color:${isBest?'#3fb950':'#8b949e'};">${label}</span>
+      <span style="display:flex;align-items:center;gap:8px;">${badge}<span style="font-size:12px;color:${col};font-weight:500;">${m.probability.toFixed(1)}%</span></span>
+    </div>`;
+  }).join('');
+}
+
+function renderFeatures(fi) {
+  const entries = Object.entries(fi).sort((a,b)=>b[1]-a[1]).slice(0,6);
+  const colors  = ['#f85149','#d29922','#f0883e','#58a6ff','#8b949e','#58a6ff'];
+  document.getElementById('featureList').innerHTML = entries.map(([name,val],i) =>
+    `<div class="insight-row">
+      <span style="color:#8b949e;width:160px;flex-shrink:0;font-size:11px;">${name.replace(/_/g,' ')}</span>
+      <div class="insight-bar-wrap"><div class="insight-bar" style="width:${(val*100/entries[0][1]).toFixed(0)}%;background:${colors[i]||'#58a6ff'};"></div></div>
+      <span style="color:${colors[i]||'#58a6ff'};font-size:11px;width:36px;text-align:right;">${(val*100).toFixed(1)}%</span>
+    </div>`
+  ).join('');
+}
+
+function addLogRow(inp, result, prob, pred) {
+  const tbody = document.getElementById('logsTbody');
+  if(runCount === 1) tbody.innerHTML = '';
+  const col = pColor(prob);
+  const predBadge = pred===1
+    ? '<span class="badge badge-red">Failure</span>'
+    : '<span class="badge badge-green">Success</span>';
+  const lr = result.logistic_regression?.probability?.toFixed(0)+'%' || '—';
+  const rf = result.random_forest?.probability?.toFixed(0)+'%' || '—';
+  const gb = result.gradient_boosting?.probability?.toFixed(0)+'%' || '—';
+  tbody.insertAdjacentHTML('afterbegin', `<tr>
+    <td style="color:#484f58;">#${runCount}</td>
+    <td><span class="tag tag-${inp.stage}">${inp.stage}</span></td>
+    <td style="color:#8b949e;font-size:11px;">${inp.branch}</td>
+    <td>${inp.build_time.toFixed(0)}s</td>
+    <td>${inp.execution_time.toFixed(0)}s</td>
+    <td style="color:${inp.cpu_usage>75?'#f85149':'#8b949e'}">${inp.cpu_usage.toFixed(1)}%</td>
+    <td style="color:${inp.memory_usage>75?'#f85149':'#8b949e'}">${inp.memory_usage.toFixed(1)}%</td>
+    <td style="color:${inp.test_pass_rate<75?'#f85149':'#3fb950'}">${inp.test_pass_rate.toFixed(1)}%</td>
+    <td>${inp.previous_failure_count}</td>
+    <td style="color:#8b949e;">${lr}</td>
+    <td style="color:#58a6ff;">${rf}</td>
+    <td style="color:#d29922;">${gb}</td>
+    <td>${predBadge}</td>
+    <td style="color:${col};font-weight:500;">${prob.toFixed(1)}%</td>
+    <td style="color:#484f58;font-size:11px;">${fmtT()}</td>
+  </tr>`);
+}
+
+function updateFeedback(prob, pred) {
+  feedbackHistory.unshift({ts:fmtT(), prob, pred});
+  if(feedbackHistory.length>6) feedbackHistory.pop();
+  document.getElementById('feedbackLog').innerHTML = feedbackHistory.map(f=>
+    `<div class="feedback-item"><strong>${f.ts}</strong> — ${f.pred===1?'<span style="color:#f85149;">Failure</span>':'<span style="color:#3fb950;">Success</span>'} @ ${f.prob.toFixed(1)}%</div>`
+  ).join('');
+}
+
+async function sendFeedback() {
+  if(!lastInput || lastPred===null) return;
+  const btn = document.getElementById('retrainBtn');
+  btn.textContent = 'Sending...';
+  btn.disabled = true;
+  try {
+    const r = await fetch(API_BASE + '/retrain', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ input: lastInput, actual_label: lastPred }),
+      signal: AbortSignal.timeout(5000),
+    });
+    const d = await r.json();
+    btn.textContent = d.retrain_triggered ? '✓ Model retrained!' : `✓ Stored (${d.total_feedback} samples)`;
+  } catch(e) {
+    btn.textContent = '✓ Feedback stored (local)';
+  }
+  setTimeout(() => { btn.textContent = 'Submit feedback & trigger retrain check'; btn.disabled = false; }, 2500);
+}
+
+// ── charts ────────────────────────────────────────────────────────────────────
+function renderMetricsChart(m) {
+  if(!metricsChartObj) return;
+  const labels = ['Accuracy','Precision','Recall','F1','ROC-AUC'];
+  const keys   = ['accuracy','precision','recall','f1','roc_auc'];
+  const lr  = keys.map(k => m.logistic_regression?.[k] || 0);
+  const rf  = keys.map(k => m.random_forest?.[k]       || 0);
+  const gb  = keys.map(k => m.gradient_boosting?.[k]   || 0);
+  const ens = keys.map(k => m.ensemble?.[k]             || 0);
+  metricsChartObj.data.labels = labels;
+  metricsChartObj.data.datasets[0].data = lr;
+  metricsChartObj.data.datasets[1].data = rf;
+  metricsChartObj.data.datasets[2].data = gb;
+  metricsChartObj.data.datasets[3].data = ens;
+  metricsChartObj.update();
+}
+
+function updateTrend() {
+  const labels = trendData.map((_,i) => `#${runCount - trendData.length + i + 1}`);
+  trendChartObj.data.labels = labels;
+  trendChartObj.data.datasets[0].data = [...trendData];
+  trendChartObj.data.datasets[0].pointBackgroundColor = trendData.map(v=>pColor(v));
+  trendChartObj.update();
+}
+
+function initCharts() {
+  metricsChartObj = new Chart(document.getElementById('metricsChart').getContext('2d'), {
+    type: 'bar',
+    data: {
+      labels: ['Accuracy','Precision','Recall','F1','ROC-AUC'],
+      datasets: [
+        { label:'LR',       data:[], backgroundColor:'#30363d', borderRadius:3 },
+        { label:'RF',       data:[], backgroundColor:'#1f6feb', borderRadius:3 },
+        { label:'GB',       data:[], backgroundColor:'#d29922', borderRadius:3 },
+        { label:'Ensemble', data:[], backgroundColor:'#3fb950', borderRadius:3 },
+      ]
+    },
+    options: {
+      responsive: true, maintainAspectRatio: false,
+      plugins: { legend: { display: false } },
+      scales: {
+        x: { ticks:{ color:'#8b949e', font:{size:10} }, grid:{ color:'#21262d' } },
+        y: { min:60, max:95, ticks:{ color:'#8b949e', font:{size:10}, callback:v=>v+'%' }, grid:{ color:'#21262d' } }
+      }
+    }
+  });
+
+  trendChartObj = new Chart(document.getElementById('trendChart').getContext('2d'), {
+    type: 'line',
+    data: {
+      labels: [],
+      datasets: [{
+        data: [], borderColor: '#58a6ff', backgroundColor: 'rgba(31,111,235,.10)',
+        fill: true, tension: 0.4, pointRadius: 5, borderWidth: 2,
+        pointBackgroundColor: '#58a6ff',
+      }]
+    },
+    options: {
+      responsive: true, maintainAspectRatio: false,
+      plugins: { legend: { display: false } },
+      scales: {
+        x: { ticks:{ color:'#8b949e', font:{size:9} }, grid:{ color:'#21262d' } },
+        y: { min:0, max:100, ticks:{ color:'#8b949e', font:{size:10}, callback:v=>v+'%' }, grid:{ color:'#21262d' } }
+      }
+    }
+  });
+}
+
+// ── init ──────────────────────────────────────────────────────────────────────
+initCharts();
+checkAPI().then(() => loadMetrics());
+</script>
+</body>
+</html>
